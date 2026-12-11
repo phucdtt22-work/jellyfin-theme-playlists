@@ -97,3 +97,8 @@ class JellyfinClient:
 
     def playlist_items(self, playlist_id: str) -> list[dict]:
         return self.get(f"/Playlists/{playlist_id}/Items", userId=self.user_id)["Items"]
+
+    def instant_mix(self, item_id: str, limit: int = 100) -> list[str]:
+        """Track ids of Jellyfin's built-in Instant Mix for a seed item, in the order the server returns them."""
+        res = self.get(f"/Items/{item_id}/InstantMix", userId=self.user_id, limit=limit)
+        return [it["Id"] for it in res["Items"]]

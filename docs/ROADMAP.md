@@ -2,7 +2,7 @@
 
 The project is built in phases. Each phase ends with something that can be shown and evaluated, and its results decide the next one.
 
-## Phase 0: Research (current)
+## Phase 0: Research (done)
 
 Goal: find out whether a small open embedding model can turn a free-text theme into a good playlist from a real Jellyfin library, and which signals matter.
 
@@ -15,7 +15,9 @@ Goal: find out whether a small open embedding model can turn a free-text theme i
 - [x] Write up findings (notebook 02, README)
 - [x] Search architectures: fusion, feedback, graph, learned weights, reranking (notebook 03)
 - [x] Blind human judgments of 10 themes (notebook 04)
-- [ ] Follow-ups: CPU speed, seeds + description + debiasing combined
+- [x] Instant Mix from one seed song vs Jellyfin's built-in mix (notebook 05)
+- [x] Local demo page for theme search and Instant Mix
+- [ ] Follow-ups: music-specific model vs EmbeddingGemma 2, head-to-head with AudioMuse-AI, CPU indexing speed, partial language debiasing, taste learned from playlists
 - [ ] Pick the architecture (decision record in `docs/`)
 
 ## Phase 1: Prototype service

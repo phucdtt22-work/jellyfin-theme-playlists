@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Theme playlist · demo</title>
+<style>
+  :root {
+    --bg: #f6f5f2; --card: #fff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e4e2dc;
+    --accent: #1f7a4d; --accent-soft: #e3f1e9; --chip: #efede7;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151517; --card: #1e1e21; --ink: #ececef; --muted: #9a9aa2; --line: #2e2e33;
+            --accent: #5cc48d; --accent-soft: #1c3227; --chip: #29292d; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .sub { color: var(--muted); margin: 0 0 20px; font-size: 14px; }
+  form { display: flex; gap: 8px; }
+  #q { flex: 1; font: inherit; font-size: 17px; padding: 12px 14px; border-radius: 10px;
+       border: 1px solid var(--line); background: var(--card); color: var(--ink); outline: none; }
+  #q:focus { border-color: var(--accent); }
+  button { font: inherit; cursor: pointer; border-radius: 10px; border: 1px solid var(--line);
+           background: var(--card); color: var(--ink); }
+  #go { padding: 0 20px; background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+  .examples { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 14px; }
+  .examples button { background: var(--chip); border: none; padding: 5px 11px; border-radius: 999px; font-size: 13px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; font-size: 13px; color: var(--muted); }
+  select { font: inherit; padding: 4px 6px; border-radius: 7px; border: 1px solid var(--line);
+           background: var(--card); color: var(--ink); }
+  .status { margin: 22px 0 8px; font-size: 13px; color: var(--muted); min-height: 18px; }
+  .status b { color: var(--ink); }
+  ol { list-style: none; margin: 0; padding: 0; }
+  li { display: grid; grid-template-columns: 28px 40px 1fr auto; gap: 12px; align-items: center;
+       padding: 10px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 6px; }
+  li.playing { border-color: var(--accent); background: var(--accent-soft); }
+  .rank { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+  .play { width: 40px; height: 40px; border-radius: 50%; font-size: 14px; }
+  li.playing .play { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .title { font-weight: 600; }
+  .meta { color: var(--muted); font-size: 13px; }
+  .why { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .badge { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--chip);
+           color: var(--muted); margin-left: 6px; vertical-align: 1px; font-weight: 500; }
+  .like { font-size: 12px; padding: 6px 10px; white-space: nowrap; }
+  .empty { text-align: center; color: var(--muted); padding: 40px 0; }
+  kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Theme playlist</h1>
+  <p class="sub">Describe a playlist in any language. Tracks are matched by how they <em>sound</em> and what they are.
+    <span id="count"></span></p>
+
+  <form id="f">
+    <input id="q" autocomplete="off" placeholder="e.g. nhạc chill nhẹ nhàng buổi tối" autofocus>
+    <button id="go" type="submit">Search</button>
+  </form>
+
+  <div class="examples" id="examples"></div>
+
+  <div class="controls">
+    <label>Search by <select id="method"></select></label>
+    <label>Language <select id="lang"><option value="all">all</option></select></label>
+    <label>Size <select id="size"><option>10</option><option selected>20</option><option>30</option><option>50</option></select></label>
+    <label title="How much of the query's own language is removed. 100% = setting measured in notebook 03; 0% = raw query">Language balance <input type="range" id="debias" min="0" max="100" step="25" value="100" style="vertical-align:middle;width:90px"> <span id="dbv">100%</span></label>
+  </div>
+
+  <div class="status" id="status"></div>
+  <ol id="results"></ol>
+  <p class="sub" style="margin-top:20px">▶ plays the 30 s part of the song that matched best ·
+    <kbd>Space</kbd> pause · <kbd>↓</kbd> next track</p>
+</main>
+
+<audio id="player"></audio>
+<script>
+const EXAMPLES = [
+  "nhạc buồn thất tình", "calm songs to fall asleep to", "nhạc tập gym máu lửa",
+  "chill evening, laid-back", "songs about money and flexing", "nhạc tình yêu ngọt ngào",
+  "rainy day, melancholic piano", "road trip with friends", "nhạc quẩy party sôi động",
+];
+const CLIP = ["start", "middle", "end"];
+const $ = (id) => document.getElementById(id);
+const player = $("player");
+let rows = [], playing = -1;
+
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const fmt = (s) => s == null ? "" : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+
+async function init() {
+  const m = await (await fetch("/api/meta")).json();
+  $("count").textContent = `${m.tracks} tracks in the library.`;
+  for (const [k, v] of Object.entries(m.methods)) $("method").add(new Option(v, k));
+  for (const [k, v] of Object.entries(m.langs)) $("lang").add(new Option(v, k));
+  for (const e of EXAMPLES) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = e;
+    b.onclick = () => { $("q").value = e; run(); };
+    $("examples").append(b);
+  }
+  for (const id of ["method", "lang", "size", "debias"]) $(id).onchange = () => { if ($("q").value.trim() || lastSeed) run(lastSeed); };
+}
+
+$("debias").addEventListener("input", () => { $("dbv").textContent = $("debias").value + "%"; });
+let lastSeed = null;
+async function run(seed = null) {
+  lastSeed = seed;
+  const p = new URLSearchParams({ method: $("method").value, lang: $("lang").value, size: $("size").value,
+                                  debias: String($("debias").value / 100) });
+  if (seed) p.set("seed", seed); else { const q = $("q").value.trim(); if (!q) return; p.set("q", q); }
+  $("status").textContent = "Searching…";
+  const r = await fetch("/api/search?" + p);
+  const d = await r.json();
+  if (!r.ok) { $("status").textContent = d.error || "error"; return; }
+  stop();
+  rows = d.results;
+  $("status").innerHTML = `<b>${esc(d.label)}</b> · ${rows.length} tracks from ${d.pool} · ${d.ms} ms`;
+  $("results").innerHTML = rows.length ? rows.map((t, i) => `
+    <li id="r${i}">
+      <span class="rank">${i + 1}</span>
+      <button class="play" title="play the ${CLIP[t.clip]} of the song" onclick="toggle(${i})">▶</button>
+      <div>
+        <div class="title">${esc(t.title)}${t.lang ? `<span class="badge">${t.lang}</span>` : ""}</div>
+        <div class="meta">${esc(t.artist)}${t.album ? " · " + esc(t.album) : ""}${t.genre ? " · " + esc(t.genre) : ""}${t.year ? " · " + t.year : ""}${t.duration ? " · " + fmt(t.duration) : ""}</div>
+        <div class="why">sound #${t.ranks.audio} · metadata #${t.ranks.meta}${t.ranks.lyrics ? " · lyrics #" + t.ranks.lyrics : ""} · best match at the ${CLIP[t.clip]}</div>
+      </div>
+      <button class="like" onclick="likeThis('${t.id}')">instant mix</button>
+    </li>`).join("") : `<div class="empty">No tracks match these filters.</div>`;
+}
+
+function toggle(i) {
+  if (playing === i && !player.paused) return stop();
+  stop();
+  playing = i;
+  player.src = `/audio?id=${rows[i].id}&clip=${rows[i].clip}`;
+  player.play();
+  $("r" + i).classList.add("playing");
+  $("r" + i).querySelector(".play").textContent = "❚❚";
+}
+function stop() {
+  player.pause();
+  if (playing >= 0 && $("r" + playing)) {
+    $("r" + playing).classList.remove("playing");
+    $("r" + playing).querySelector(".play").textContent = "▶";
+  }
+  playing = -1;
+}
+function likeThis(id) { $("q").value = ""; run(id); window.scrollTo({ top: 0, behavior: "smooth" }); }
+player.onended = () => { if (playing >= 0 && playing + 1 < rows.length) toggle(playing + 1); else stop(); };
+
+$("f").onsubmit = (e) => { e.preventDefault(); run(); };
+document.addEventListener("keydown", (e) => {
+  if (e.target === $("q")) return;
+  if (e.code === "Space" && rows.length) { e.preventDefault(); playing >= 0 ? stop() : toggle(0); }
+  if (e.code === "ArrowDown" && rows.length) { e.preventDefault(); toggle(Math.min(playing + 1, rows.length - 1)); }
+});
+init();
+</script>
+</body>
+</html>

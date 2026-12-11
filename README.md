@@ -2,7 +2,7 @@
 
 > Type a theme such as *"late-night chill"*, *"nhạc buồn thất tình"* or *"gym hype with heavy bass"*, and get a playlist built from **your own** Jellyfin music library. Tracks are matched on what they **sound** like and what they are **about**.
 
-**Status: Phase 0, research.** No plugin code yet. This repository documents the experiments that decide how the plugin will work. See [docs/ROADMAP.md](docs/ROADMAP.md).
+**Status: research (Phase 0) complete, plugin not started.** This repository documents the experiments that test whether an open embedding model can build theme playlists and Instant Mixes from a real Jellyfin library, plus a local demo to try it. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ---
 
@@ -19,9 +19,10 @@ The idea is to embed every track into a vector space, once, using both its **aud
 - **9 in 10 songs fit the theme.** Searching by the sound of a track, 95% of the top 10 fit the theme (88% clearly), against 53% (37%) for random songs from the same library.
 - **The model hears the theme in raw audio.** Audio-only search beats title/artist/genre search (nDCG@10 0.90 vs 0.82) and is first or tied first in every evaluation.
 - **2.3× better than random** at recovering the owner's own playlists from a one-line description, in English or Vietnamese.
+- **A better Instant Mix than Jellyfin's.** From one seed song, 22% of the first 20 songs belong in the seed's playlist vs 14% for Jellyfin's built-in mix (better for 70% of seeds), with at most 3 songs per artist. No model runs at click time.
 - **~20 ms per query** on an Apple M5 for 568 tracks, with no reranker.
 
-<sub>One person's 568-track library (English, Vietnamese, Korean), 10 themes judged blind by the owner, 8 of the owner's playlists. A sanity check, not a benchmark.</sub>
+<sub>One person's 568-track library (English, Vietnamese, Korean), 10 themes judged blind by the owner, 8 of the owner's playlists (457 seed songs for the mix). A sanity check, not a benchmark.</sub>
 
 ## Research notebooks
 
@@ -31,6 +32,7 @@ The idea is to embed every track into a vector space, once, using both its **aud
 | [02 · EmbeddingGemma 2: audio + metadata search](research/notebooks/02_embeddinggemma2_audio_metadata_search.ipynb) | What the model hears in raw audio, text vs audio vs fused retrieval benchmarked against real playlists, seeds, Matryoshka truncation, speed |
 | [03 · Search architectures](research/notebooks/03_search_architectures.ipynb) | Metadata, lyrics, tags and audio crossed: early vs late fusion, learned weights, cross-modal feedback, graph smoothing, reranking, language debiasing |
 | [04 · Blind human judgments](research/notebooks/04_human_judgments.ipynb) | 354 pooled tracks over 10 themes labelled 0/1/2 without knowing the source; checks whether the playlist benchmark told the truth |
+| [05 · Instant Mix](research/notebooks/05_instant_mix.ipynb) | One seed song → a mix: 20 architectures against Jellyfin's built-in Instant Mix, with accuracy and artist variety |
 
 ### What we learned
 
@@ -59,11 +61,22 @@ flowchart LR
     IDX --> S --> F[Rank fusion<br/>audio best clip + metadata] --> P[Playlist]
 ```
 
+## Open questions
+
+The results work but are far from perfect: some mixes and theme searches still feel random. Suspected bottlenecks, not yet tested:
+
+- **The model is a general audio encoder, not a music model.** It recognises vocal language very well (93%) but genre poorly (52%), so nearest neighbours may follow voice and language more than tempo or energy. Next: compare a music model (CLAP, MERT, MusiCNN as used by AudioMuse-AI) on the same evaluation.
+- **No explicit musical features.** Tempo, energy and brightness are not used directly.
+- **Raw embedding space.** Centering, whitening or hubness correction were not tried.
+- **No personal taste.** Playlists mix theme with taste; a small projection learned from the user's own playlists could close part of the gap.
+- **No head-to-head with AudioMuse-AI** on the same library.
+- **Language balance.** Full query-language debiasing over-corrects English queries (65–75% Vietnamese results for some); a partial setting looks better but is unmeasured.
+
 ## Repository layout
 
 ```
 research/                         Phase 0: experiments (see research/README.md)
-  notebooks/                      notebooks 01–04, outputs kept so they render on GitHub
+  notebooks/                      notebooks 01–05, outputs kept so they render on GitHub
   src/playlist_lab/               code the notebooks import
     jellyfin.py                   read-only Jellyfin REST client
     text.py                       track → text views, tag cleaning, lyrics, music filter
@@ -74,6 +87,7 @@ research/                         Phase 0: experiments (see research/README.md)
     fetch_audio_clips.py          cache audio clips for the whole library (resumable)
     build_judging_pool.py         pool the top results of each architecture for blind judging
     judge_server.py               local page to label the pool (keyboard-driven)
+    demo_server.py                local demo: theme search and Instant Mix
   data/judging/                   judging pool and labels
   data/cache/                     local cache (git-ignored: lyrics, audio, embeddings)
 docs/
@@ -108,6 +122,12 @@ Optional, to judge results yourself (opens a page at http://127.0.0.1:8765), the
 
 ```bash
 python scripts/build_judging_pool.py && python scripts/judge_server.py
+```
+
+Try the search and Instant Mix yourself (opens a page at http://127.0.0.1:8766):
+
+```bash
+python scripts/demo_server.py
 ```
 
 Everything against the server is read-only. Audio clips are transcoded by Jellyfin, so the original files never leave it.
