@@ -18,3 +18,4 @@ __pycache__/
 .vscode/
 *.egg-info/
 research/data/judging/pool_v1_*.json
+.claude/
