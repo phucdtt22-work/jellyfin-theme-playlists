@@ -140,4 +140,4 @@ Everything against the server is read-only. Audio clips are transcoded by Jellyf
 
 ## Licence
 
-To be decided before the plugin code lands. Jellyfin plugins must be GPL-2.0 compatible.
+[GPL-3.0](LICENSE). You may use, study, change and share this code, including commercially, but anything you distribute that is built on it must be released under the GPL-3.0 with its source. Jellyfin plugins must be GPL-compatible, and the future plugin will use the same licence.

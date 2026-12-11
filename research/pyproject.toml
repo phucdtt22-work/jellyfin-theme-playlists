@@ -1,6 +1,7 @@
 [project]
 name = "jellyfin-playlist-lab"
 version = "0.1.0"
+license = "GPL-3.0-only"
 description = "Research phase for a Jellyfin plugin that builds playlists from a free-text theme using text embeddings."
 readme = "README.md"
 requires-python = ">=3.11"
