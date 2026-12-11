@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Theme judging</title>
+<style>
+  :root { --bg:#f6f5f2; --card:#fff; --ink:#1d1d1f; --muted:#6b6b70; --line:#e4e2dc;
+          --g2:#1f8a4c; --g1:#c58a00; --g0:#b4382f; --accent:#2f5bd3; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#151517; --card:#1f1f22; --ink:#ececee; --muted:#9a9aa2; --line:#303035; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--ink); }
+  main { max-width:760px; margin:0 auto; padding:24px 20px 48px; }
+  header { display:flex; justify-content:space-between; align-items:baseline; gap:12px; }
+  h1 { font-size:15px; font-weight:600; margin:0; color:var(--muted); letter-spacing:.02em; }
+  .count { color:var(--muted); font-variant-numeric:tabular-nums; }
+  .bar { height:4px; background:var(--line); border-radius:2px; margin:10px 0 22px; overflow:hidden; }
+  .bar > div { height:100%; background:var(--accent); transition:width .2s; }
+  .theme { font-size:13px; color:var(--muted); text-transform:uppercase; letter-spacing:.06em; }
+  .theme-text { font-size:24px; font-weight:650; margin:4px 0 18px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:20px; }
+  .title { font-size:20px; font-weight:600; }
+  .meta { color:var(--muted); margin-top:2px; }
+  .clips { display:flex; gap:8px; margin:16px 0 8px; }
+  .clips button { flex:1; }
+  button { font:inherit; border:1px solid var(--line); background:var(--bg); color:var(--ink); border-radius:8px;
+           padding:9px 12px; cursor:pointer; }
+  button:hover { border-color:var(--muted); }
+  button.on { border-color:var(--accent); color:var(--accent); }
+  details { margin-top:10px; color:var(--muted); }
+  details p { white-space:pre-wrap; margin:8px 0 0; font-size:14px; }
+  .labels { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:18px; }
+  .labels button { padding:14px 8px; font-weight:600; }
+  .labels .l2 { color:var(--g2); } .labels .l1 { color:var(--g1); } .labels .l0 { color:var(--g0); }
+  .labels small { display:block; font-weight:400; color:var(--muted); margin-top:2px; }
+  .row { display:flex; justify-content:space-between; margin-top:14px; color:var(--muted); font-size:13px; }
+  .rubric { margin-top:26px; font-size:13px; color:var(--muted); border-top:1px solid var(--line); padding-top:14px; }
+  .rubric b { color:var(--ink); }
+  .done { text-align:center; padding:60px 0; }
+  kbd { font:12px ui-monospace,monospace; border:1px solid var(--line); border-radius:4px; padding:1px 5px; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>Theme playlist · blind judging</h1><span class="count" id="count"></span></header>
+  <div class="bar"><div id="bar"></div></div>
+  <div id="app"></div>
+  <div class="rubric">
+    <b>How to judge.</b> Judge only whether the song fits the <b>theme</b>, not whether you like it.
+    <b>2</b>: clearly fits, you would put it in this playlist. <b>1</b>: partly fits (mood or topic, not both).
+    <b>0</b>: does not fit.
+    Keys: <kbd>2</kbd> <kbd>1</kbd> <kbd>0</kbd> label · <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> play clip 1/2/3 ·
+    <kbd>Space</kbd> pause · <kbd>L</kbd> lyrics · <kbd>Backspace</kbd> undo.
+  </div>
+</main>
+<audio id="player"></audio>
+<script>
+const app = document.getElementById("app"), player = document.getElementById("player");
+let cur = null, playing = -1;
+
+async function api(path, body) {
+  const r = await fetch(path, body ? {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)} : {});
+  return r.json();
+}
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function render(s) {
+  document.getElementById("count").textContent = `${s.done} / ${s.total}`;
+  document.getElementById("bar").style.width = `${100 * s.done / s.total}%`;
+  cur = s.item; playing = -1; player.pause();
+  if (!cur) { app.innerHTML = `<div class="done"><div class="theme-text">All done, thank you.</div>
+      <p class="meta">Judgments are saved in data/judging/judgments.jsonl.</p></div>`; return; }
+  const [d, t] = s.per_theme[cur.theme_id];
+  app.innerHTML = `
+    <div class="theme">Theme · ${d + 1} of ${t} in this theme</div>
+    <div class="theme-text">${esc(cur.theme)}</div>
+    <div class="card">
+      <div class="title">${esc(cur.title)}</div>
+      <div class="meta">${esc(cur.artist)} · ${esc(cur.album)} · ${esc(cur.genre)}${cur.year ? " · " + cur.year : ""}</div>
+      <div class="clips">${[0,1,2].map(i => `<button data-clip="${i}">▶ ${["start","middle","end"][i]}</button>`).join("")}</div>
+      ${cur.lyrics ? `<details id="lyr"><summary>Lyrics excerpt</summary><p>${esc(cur.lyrics.replaceAll(" / ", "\n"))}</p></details>` : `<div class="meta">No lyrics</div>`}
+      <div class="labels">
+        <button class="l2" data-label="2">2 · fits<small>would add it</small></button>
+        <button class="l1" data-label="1">1 · partly<small>mood or topic</small></button>
+        <button class="l0" data-label="0">0 · no<small>does not fit</small></button>
+      </div>
+      <div class="row"><button id="undo">← undo</button><span>${esc(cur.theme_id)}</span></div>
+    </div>`;
+  app.querySelectorAll("[data-clip]").forEach(b => b.onclick = () => play(+b.dataset.clip));
+  app.querySelectorAll("[data-label]").forEach(b => b.onclick = () => label(+b.dataset.label));
+  document.getElementById("undo").onclick = undo;
+  play(1);
+}
+function play(i) {
+  if (!cur) return;
+  if (playing === i && !player.paused) { player.pause(); return markClips(-1); }
+  player.src = `/audio?id=${encodeURIComponent(cur.track_id)}&clip=${i}`;
+  player.play().catch(() => {}); playing = i; markClips(i);
+}
+function markClips(i) { app.querySelectorAll("[data-clip]").forEach(b => b.classList.toggle("on", +b.dataset.clip === i)); }
+async function label(l) { if (cur) render(await api("/api/label", {theme_id: cur.theme_id, track_id: cur.track_id, label: l})); }
+async function undo() { render(await api("/api/undo", {})); }
+
+document.addEventListener("keydown", e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (["0","1","2"].includes(k)) label(+k);
+  else if (k in {a:0,s:1,d:2}) play({a:0,s:1,d:2}[k]);
+  else if (k === " ") { e.preventDefault(); player.paused ? player.play() : player.pause(); }
+  else if (k === "l") { const d = document.getElementById("lyr"); if (d) d.open = !d.open; }
+  else if (k === "backspace") { e.preventDefault(); undo(); }
+});
+api("/api/state").then(render);
+</script>
+</body>
+</html>

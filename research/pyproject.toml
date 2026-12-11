@@ -1,0 +1,31 @@
+[project]
+name = "jellyfin-playlist-lab"
+version = "0.1.0"
+description = "Research phase for a Jellyfin plugin that builds playlists from a free-text theme using text embeddings."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "requests>=2.32",
+    "python-dotenv>=1.0",
+    "pandas>=2.2",
+    "pyarrow>=17",
+    "numpy>=2.0",
+    "scikit-learn>=1.5",
+    "matplotlib>=3.9",
+    "seaborn>=0.13",
+    "umap-learn>=0.5",
+    "tqdm>=4.66",
+    "torch>=2.4",
+    "sentence-transformers>=5.0",
+    "transformers>=4.56",
+]
+
+[project.optional-dependencies]
+notebooks = ["jupyter", "ipykernel", "nbconvert"]
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
